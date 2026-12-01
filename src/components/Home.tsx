@@ -40,9 +40,13 @@ interface Notice {
   created_at: string;
 }
 
-function Dot({ ok, warn }: { ok: boolean; warn?: boolean }) {
-  return <span aria-hidden className={`inline-block h-2 w-2 rounded-full ${ok ? "bg-sage" : warn ? "bg-amber" : "bg-burgundy"}`} />;
-}
+
+const EVENINGS = [
+  { key: "monsoon", title: "Monsoon Client Dinner", tag: "Client dinner", glyph: "Dîner", guests: 40, capacity: 34, window: 60, art: "bg-[linear-gradient(135deg,#4f1220,#7a2a3a_55%,#2b0a12)]", blurb: "Forty guests, thirty-four seats. Watch VIPs seat first and the late repliers land on the waitlist." },
+  { key: "offsite", title: "Founders' Offsite, Lonavala", tag: "Offsite", glyph: "Retreat", guests: 24, capacity: 30, window: 45, art: "bg-[linear-gradient(135deg,#34452f,#5d7553_55%,#1f2b1c)]", blurb: "A relaxed weekend roster with room to spare — ideal for testing plus-ones and dietary notes." },
+  { key: "gala", title: "Heritage Gala on the Lawns", tag: "Gala", glyph: "Gala", guests: 60, capacity: 70, window: 90, art: "bg-[linear-gradient(135deg,#7a5a24,#c4a46a_55%,#5c4116)]", blurb: "Sixty guests across a ninety-minute window, with two rounds of gentle reminders." },
+  { key: "launch", title: "Product Launch Soirée", tag: "Launch", glyph: "Soirée", guests: 18, capacity: 14, window: 45, art: "bg-[linear-gradient(135deg,#2b2025,#4b3a40_55%,#120c0e)]", blurb: "An intimate room that overflows fast — the clearest way to see party-aware allocation." },
+] as const;
 
 export default function Home() {
   const router = useRouter();
@@ -54,6 +58,7 @@ export default function Home() {
   const [file, setFile] = useState<File | null>(null);
   const [drag, setDrag] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [issues, setIssues] = useState<Issue[]>([]);
   const [hostNote, setHostNote] = useState<string | null>(null);
@@ -111,11 +116,12 @@ export default function Home() {
     }
   }
 
-  async function useSample() {
+  async function openSample(theme?: string) {
+    setPending(theme ?? "random");
     setBusy(true);
     setError(null);
     try {
-      const r = await fetch("/api/sample");
+      const r = await fetch(theme ? `/api/sample?theme=${theme}` : "/api/sample");
       const blob = await r.blob();
       const name = /filename="([^"]+)"/.exec(r.headers.get("content-disposition") ?? "")?.[1] ?? "demo-roster.xlsx";
       const f = new File([blob], name, { type: blob.type });
@@ -237,7 +243,7 @@ export default function Home() {
               {busy ? "Checking…" : "Validate & review roster"}
             </button>
             {mode === "demo" ? (
-              <button className="btn btn-gold" disabled={busy} onClick={useSample} title="Generates a new random roster each time">
+              <button className="btn btn-gold" disabled={busy} onClick={() => openSample()} title="Generates a new random roster each time">
                 Try a random demo roster
               </button>
             ) : null}
@@ -288,46 +294,51 @@ export default function Home() {
         </ol>
       </section>
 
-      <section aria-labelledby="sys" className="card p-5">
-        <h2 id="sys" className="eyebrow">
-          System status
-        </h2>
-        {status ? (
-          <ul className="mt-3 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-5">
-            <li className="flex items-center gap-2">
-              <Dot ok={status.database === "ok"} /> Database: {status.database === "ok" ? "Neon connected" : status.database === "error" ? "error" : "not configured"}
+      {status?.database && status.database !== "ok" ? (
+        <Alert tone="error">The database is not reachable, so events cannot be stored right now. {status.databaseError}</Alert>
+      ) : null}
+
+      <section aria-labelledby="evenings" className="space-y-5">
+        <div className="flourish">
+          <h2 id="evenings" className="font-display text-3xl font-semibold text-burgundy">
+            Evenings to try
+          </h2>
+        </div>
+        <p className="mx-auto max-w-2xl text-center text-sm text-muted">
+          Each card opens a fresh demo event with its own generated guest list. Reply as any guest, fast-forward the clock and watch the headcount seal itself.
+        </p>
+        <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          {EVENINGS.map((e) => (
+            <li key={e.key} className="invite-card group flex flex-col overflow-hidden p-0">
+              <div className={`relative h-36 overflow-hidden rounded-t-[1.2rem] ${e.art}`}>
+                <Laurel className="absolute -left-2 bottom-0 h-28 text-champagne-soft/40" />
+                <Laurel className="absolute -right-2 bottom-0 h-28 text-champagne-soft/40" flip />
+                <span className="font-display absolute inset-x-0 top-1/2 -translate-y-1/2 text-center text-5xl italic text-champagne-soft/90">{e.glyph}</span>
+                <span className="badge absolute right-3 top-3 border border-champagne-soft/50 bg-black/15 text-champagne-soft">{e.tag}</span>
+              </div>
+              <div className="flex flex-1 flex-col p-5">
+                <h3 className="font-display text-2xl font-semibold leading-tight">{e.title}</h3>
+                <p className="mt-1 flex-1 text-sm text-muted">{e.blurb}</p>
+                <div className="mt-3 flex flex-wrap gap-1 text-[0.7rem]">
+                  <span className="badge bg-parchment text-ink">{e.guests} guests</span>
+                  <span className="badge bg-parchment text-ink">{e.capacity} seats</span>
+                  <span className="badge bg-parchment text-ink">{e.window} min window</span>
+                </div>
+                <button className="btn btn-primary mt-4 w-full" disabled={busy} onClick={() => openSample(e.key)}>
+                  {busy && pending === e.key ? "Setting the table…" : "Open this evening"}
+                </button>
+              </div>
             </li>
-            <li className="flex items-center gap-2">
-              <Dot ok={status.gemini.configured} warn /> Gemini: {status.gemini.configured ? status.gemini.model : "not configured (rules fallback only)"}
-            </li>
-            <li className="flex items-center gap-2">
-              <Dot ok={status.live.configured} warn /> Live email: {status.live.configured ? `configured (${status.live.channel === "gmail" ? `Gmail · ${status.live.sender}` : "Resend"})` : "unconfigured"}
-            </li>
-            <li className="flex items-center gap-2">
-              <Dot ok={status.inbound.configured} warn /> Inbound replies: {status.inbound.configured ? (status.live.channel === "gmail" ? "Gmail inbox polled every minute" : "Resend webhook") : "not configured"}
-            </li>
-            <li className="flex items-center gap-2">
-              <Dot ok={status.scheduler.healthy} warn /> Scheduler: {status.scheduler.lastTick ? `last tick ${fmtTime(status.scheduler.lastTick)}` : "no tick recorded yet"}
-            </li>
-          </ul>
-        ) : (
-          <p className="mt-2 text-sm text-muted">Checking…</p>
-        )}
-        {status?.database && status.database !== "ok" ? (
-          <div className="mt-3">
-            <Alert tone="error">The database is not reachable, so events cannot be stored. {status.databaseError}</Alert>
-          </div>
-        ) : null}
+          ))}
+        </ul>
       </section>
 
+      {events.length ? (
       <section id="events" aria-labelledby="my-events" className="space-y-3">
         <h2 id="my-events" className="font-display text-3xl font-semibold text-burgundy">
           My events
         </h2>
-        {events.length === 0 ? (
-          <p className="text-sm text-muted">No events in this browser yet. Upload a guest list or try a random demo roster to begin.</p>
-        ) : (
-          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {events.map((e) => (
               <li key={e.id}>
                 <Link href={`/e/${e.id}`} className="card block p-4 hover:border-champagne">
@@ -346,8 +357,8 @@ export default function Home() {
               </li>
             ))}
           </ul>
-        )}
       </section>
+      ) : null}
 
       {notices.length ? (
         <section aria-labelledby="notices" className="space-y-3">
