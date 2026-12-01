@@ -12,8 +12,11 @@ export class AiError extends Error {
 export function geminiConfigured() {
   return Boolean(process.env.GEMINI_API_KEY);
 }
+export function geminiFallbackModel() {
+  return process.env.GEMINI_FALLBACK_MODEL || "gemini-3.1-flash-lite";
+}
 export function geminiModel() {
-  return process.env.GEMINI_MODEL || "gemini-2.5-flash";
+  return process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 }
 
 const SYSTEM = `You extract RSVP facts from a single guest email reply for an event organiser.
@@ -30,15 +33,15 @@ Rules:
 - evidence: short verbatim quotes copied exactly from the reply that support each extracted fact.
 Return only JSON matching the schema.`;
 
-export async function geminiParse(replyText: string, opts: { timeoutMs?: number; fetchImpl?: typeof fetch } = {}): Promise<ParsedReply> {
+export async function geminiParse(replyText: string, opts: { timeoutMs?: number; fetchImpl?: typeof fetch; model?: string } = {}): Promise<ParsedReply> {
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new AiError("not_configured", "GEMINI_API_KEY is not configured");
   const f = opts.fetchImpl ?? fetch;
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), opts.timeoutMs ?? 20_000);
+  const timer = setTimeout(() => ctrl.abort(), opts.timeoutMs ?? 12_000);
   let res: Response;
   try {
-    res = await f(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(geminiModel())}:generateContent`, {
+    res = await f(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(opts.model ?? geminiModel())}:generateContent`, {
       method: "POST",
       headers: { "content-type": "application/json", "x-goog-api-key": key },
       signal: ctrl.signal,
@@ -49,8 +52,7 @@ export async function geminiParse(replyText: string, opts: { timeoutMs?: number;
           temperature: 0,
           responseMimeType: "application/json",
           responseSchema: GEMINI_RESPONSE_SCHEMA,
-          maxOutputTokens: 1024,
-          thinkingConfig: { thinkingBudget: 0 },
+          maxOutputTokens: 2048,
         },
       }),
     });
