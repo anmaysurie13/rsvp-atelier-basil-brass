@@ -21,5 +21,5 @@ jobs:
           for i in 1 2 3 4 5; do
             code=$(curl -s -o out.json -w "%{http_code}" -H "Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron/tick" || echo 000)
             echo "tick $i -> HTTP $code $(cat out.json 2>/dev/null)"
-            [ "$i" -lt 5 ] && sleep 58
+            if [ "$i" -lt 5 ]; then sleep 58; fi
           done
