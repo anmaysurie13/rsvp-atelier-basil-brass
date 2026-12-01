@@ -4,7 +4,7 @@ Upload a guest list, and RSVP Atelier invites every guest once, reads replies wr
 
 - **Gemini reads replies. Deterministic code makes every decision** (status, seats, emails, closure).
 - **Demo mode** (public, no login): upload any valid XLSX, use a simulated inbox and outbox, type any guest reply, and fast-forward a virtual clock. It never sends real email.
-- **Live mode**: real email through Resend and a minute-level scheduler (GitHub Actions → `/api/cron/tick`). It is gated by a private `LIVE_ACCESS_KEY`.
+- **Live mode**: real email through Gmail and a minute-level scheduler (cron-job.org → `/api/cron/tick`). It is gated by a private `LIVE_ACCESS_KEY`.
 
 ## Stack
 Next.js 15 (App Router, TypeScript), Tailwind CSS 4, Neon PostgreSQL (`pg`), Gemini REST API, ExcelJS, Zod, Resend (HTTP API, Svix-signed inbound webhook), Vitest + PGlite (in-process Postgres for tests). Runtime dependencies: `next`, `react`, `react-dom`, `exceljs`, `zod`, `pg`.
@@ -56,8 +56,8 @@ The tests never call the network. A deterministic stub stands in for Gemini, and
 ## Deployment
 1. Neon: create a free project and copy the **pooled** connection string into `DATABASE_URL`.
 2. Vercel (Hobby): import the repo and set the env vars from `.env.example`.
-3. Scheduler (free): `.github/workflows/scheduler-tick` runs every 5 minutes on GitHub Actions and calls `GET /api/cron/tick` once a minute with `Authorization: Bearer <CRON_SECRET>` (repo secret `CRON_SECRET`, repo variable `APP_URL`). A daily Vercel cron (`vercel.json`) is a backup sweep, because Vercel Hobby rejects schedules that run more than once a day. cron-job.org works too: point a 1-minute job at the same URL with the same header.
-4. Resend (free): `RESEND_API_KEY` and `RESEND_FROM=RSVP Atelier <onboarding@resend.dev>`. **Without a verified domain, Resend only delivers to the Resend account owner's own address.** Sends to any other address fail, and the app shows them as failed. It never fakes a success.
+3. Scheduler (free): a cron-job.org job calls `GET https://<app>/api/cron/tick` **every minute** with the header `Authorization: Bearer <CRON_SECRET>`. Each tick also polls the Gmail inbox for guest replies. Backups: a GitHub Actions workflow (`.github/workflows/scheduler.yml`; GitHub may delay or skip scheduled runs) and a daily Vercel cron (Vercel Hobby rejects anything more frequent).
+4. Live email (free): set `GMAIL_USER` and `GMAIL_APP_PASSWORD` (a Google account with 2-Step Verification). Invitations, reminders, clarifications, confirmations, waitlist notices, escalations and the final report go to the real addresses in the sheet, and replies are read from that inbox (IMAP) each minute. Only unread mail tagged `[EVENT]` or containing `Ref:` is touched. Resend (`RESEND_API_KEY`) is the fallback; without a verified domain it only reaches the account owner.
 5. Inbound (future): after you verify a receiving domain, set `INBOUND_REPLY_DOMAIN` and `RESEND_WEBHOOK_SECRET`, and point a Resend `email.received` webhook at `/api/webhooks/resend`.
 
 ## Assumptions (documented decisions)
