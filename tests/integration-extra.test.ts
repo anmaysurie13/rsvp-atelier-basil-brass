@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { fakeClock, guestByCode, guestRows, makeDb, outbox, reply, seedEvent, useDsl } from "./helpers";
 import { dispatchOutbox, getEvent, processEvent, recordRejection, startEvent, tick } from "@/lib/engine/core";

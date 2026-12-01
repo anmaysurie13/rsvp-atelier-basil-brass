@@ -61,7 +61,15 @@ export default function Workspace({ id }: { id: string }) {
       load();
     })();
     const t = setInterval(load, 5000);
-    return () => clearInterval(t);
+    const onHash = () => {
+      const x = decodeURIComponent(window.location.hash.slice(1));
+      if ((TABS as readonly string[]).includes(x)) setTab(x as Tab);
+    };
+    window.addEventListener("hashchange", onHash);
+    return () => {
+      clearInterval(t);
+      window.removeEventListener("hashchange", onHash);
+    };
   }, [id, load]);
 
   const choose = (t: Tab) => {
