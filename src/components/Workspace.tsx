@@ -115,7 +115,7 @@ export default function Workspace({ id }: { id: string }) {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+      <div className="invite-card rise flex flex-col gap-4 p-5 sm:p-7 lg:flex-row lg:items-center lg:justify-between">
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="mono text-sm text-muted">[{ev.eventCode}]</span>
@@ -123,17 +123,18 @@ export default function Workspace({ id }: { id: string }) {
             <StatusBadge s={ev.status} />
           </div>
           <h1 className="font-display mt-1 text-4xl font-semibold text-burgundy sm:text-5xl">{ev.eventName}</h1>
+          <div className="flourish my-2 max-w-xs text-xs">✦</div>
           <p className="text-sm text-muted">
             Host {ev.hostEmail} · capacity {ev.venueCapacity} · reminders every {ev.reminderGapMinutes} min (max 2) · window {ev.rsvpWindowMinutes} min
           </p>
         </div>
-        <div className="card flex items-center gap-4 px-5 py-3">
+        <div className="wine-panel flex items-center gap-4 rounded-2xl px-6 py-4">
           <div>
             <div className="eyebrow">{ev.status === "CLOSED" ? "Closed" : ev.status === "RUNNING" ? "RSVP closes in" : "Not started"}</div>
             <div className="font-display text-3xl font-semibold tabular-nums" aria-live="off">
               {ev.status === "RUNNING" ? countdown(left) : ev.status === "CLOSED" ? fmtTime(ev.closedAt) : `${ev.rsvpWindowMinutes} min window`}
             </div>
-            <div className="text-xs text-muted">{isDemo ? `Virtual clock: ${fmtTime(vnow)}${ev.clockOffsetMs ? ` (+${Math.round(ev.clockOffsetMs / 60000)} min)` : ""}` : `Real time: ${fmtTime(vnow)}`}</div>
+            <div className="text-xs opacity-75">{isDemo ? `Virtual clock: ${fmtTime(vnow)}${ev.clockOffsetMs ? ` (+${Math.round(ev.clockOffsetMs / 60000)} min)` : ""}` : `Real time: ${fmtTime(vnow)}`}</div>
           </div>
         </div>
       </div>
@@ -229,16 +230,19 @@ function Overview({ view, busy, act, id, left }: { view: EventView; busy: string
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label={final ? "Final headcount" : "Provisional headcount"} value={final && view.report ? view.report.total_headcount : s.seatsProvisional} hint={final ? "Frozen at closure" : "Changes until the window closes"} tone={final ? "wine" : undefined} />
-        <div className="card p-4">
+        <div className="card flex items-center gap-4 p-4">
+          <svg viewBox="0 0 64 64" className="h-20 w-20 shrink-0 -rotate-90" role="meter" aria-valuemin={0} aria-valuemax={ev.venueCapacity} aria-valuenow={s.seatsProvisional} aria-label="Seats allocated">
+            <circle cx="32" cy="32" r="26" fill="none" stroke="var(--color-parchment)" strokeWidth="7" />
+            <circle cx="32" cy="32" r="26" fill="none" stroke={pct >= 100 ? "var(--color-burgundy)" : "var(--color-champagne)"} strokeWidth="7" strokeLinecap="round" strokeDasharray={`${(pct / 100) * 163.4} 163.4`} />
+          </svg>
+          <div>
           <div className="eyebrow">Capacity</div>
           <div className="font-display mt-1 text-4xl font-semibold">
             {s.seatsProvisional}
             <span className="text-xl text-muted"> / {ev.venueCapacity}</span>
           </div>
-          <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-parchment" role="meter" aria-valuemin={0} aria-valuemax={ev.venueCapacity} aria-valuenow={s.seatsProvisional} aria-label="Seats allocated">
-            <div className={`h-full rounded-full ${pct >= 100 ? "bg-burgundy" : "bg-champagne"}`} style={{ width: `${pct}%` }} />
-          </div>
           <div className="mt-1 text-xs text-muted">{s.waitlisted ? `${s.waitlisted} part${s.waitlisted === 1 ? "y" : "ies"} waitlisted` : `${Math.max(0, ev.venueCapacity - s.seatsProvisional)} seats free`}</div>
+          </div>
         </div>
         <Stat label="Attending parties" value={s.attending} hint={`${s.declined} declined · ${s.awaitingClarification} clarifying · ${s.interpreting} reading`} />
         <Stat label="No reply yet" value={s.noReply} hint={final ? "Counted as NO_REPLY" : "Reminders go out automatically"} />

@@ -109,3 +109,63 @@ body {
 .mono {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
+
+/* ---------- Atelier flourishes ---------- */
+body {
+  background:
+    radial-gradient(1200px 600px at 85% -10%, rgba(196, 164, 106, 0.18), transparent 60%),
+    radial-gradient(900px 500px at -10% 20%, rgba(109, 31, 47, 0.07), transparent 60%),
+    var(--color-ivory);
+  background-attachment: fixed;
+}
+.foil {
+  background: linear-gradient(100deg, #8a6a2f 0%, #e3c98f 35%, #b8914a 55%, #f1dfb4 75%, #9c7a3c 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.invite-card {
+  position: relative;
+  background: linear-gradient(180deg, #fffdf8, #fbf4e8);
+  border: 1px solid var(--color-champagne);
+  border-radius: 1.25rem;
+  box-shadow: 0 30px 60px -40px rgba(79, 18, 32, 0.45), inset 0 0 0 6px #fffdf8, inset 0 0 0 7px rgba(196, 164, 106, 0.55);
+}
+.wine-panel {
+  background:
+    radial-gradient(500px 300px at 90% 0%, rgba(227, 201, 143, 0.22), transparent 60%),
+    linear-gradient(145deg, #5a1626 0%, #6d1f2f 45%, #3e0e19 100%);
+  color: #f7ecd9;
+}
+.flourish {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  color: var(--color-champagne);
+}
+.flourish::before,
+.flourish::after {
+  content: "";
+  height: 1px;
+  flex: 1;
+  background: linear-gradient(90deg, transparent, var(--color-champagne), transparent);
+}
+.step-num {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 2.6rem;
+  line-height: 1;
+  color: var(--color-champagne);
+}
+@keyframes rise {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+.rise { animation: rise 0.6s ease-out both; }
+.rise-2 { animation-delay: 0.12s; }
+.rise-3 { animation-delay: 0.24s; }
+@media (prefers-reduced-motion: reduce) {
+  .rise { animation: none; }
+}
+.card:hover { transition: border-color 0.2s, transform 0.2s; }
+a.card:hover { transform: translateY(-2px); }

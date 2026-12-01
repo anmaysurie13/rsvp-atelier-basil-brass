@@ -26,17 +26,19 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                 B&amp;B
               </span>
               <span className="leading-tight">
-                <span className="font-display block text-xl font-semibold text-burgundy">RSVP Atelier</span>
-                <span className="block text-[0.7rem] tracking-[0.16em] text-muted uppercase">Basil &amp; Brass Events</span>
+                <span className="font-display block whitespace-nowrap text-xl font-semibold text-burgundy">RSVP Atelier</span>
+                <span className="block whitespace-nowrap text-[0.7rem] tracking-[0.16em] text-muted uppercase">Basil &amp; Brass Events</span>
               </span>
             </Link>
             <nav aria-label="Site" className="flex items-center gap-2 text-sm">
-              <Link className="btn btn-ghost !py-1.5" href="/#events">
+              <Link className="btn btn-ghost !py-1.5 whitespace-nowrap" href="/#events">
                 My events
               </Link>
-              <a className="btn btn-ghost !py-1.5 hidden sm:inline-flex" href="/api/template">
-                Template
-              </a>
+              <span className="hidden sm:inline">
+                <a className="btn btn-ghost !py-1.5" href="/api/template">
+                  Template
+                </a>
+              </span>
             </nav>
           </div>
         </header>

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, ChannelBadge, StatusBadge, fmtTime } from "./ui";
+import { Candles, Laurel, WaxSeal } from "./Ornaments";
 
 interface Status {
   database: string;
@@ -129,29 +130,39 @@ export default function Home() {
 
   return (
     <div className="space-y-10">
-      <section className="grid gap-8 pt-4 lg:grid-cols-[1.1fr_1fr] lg:items-center">
-        <div>
-          <p className="eyebrow text-champagne">Headcount concierge</p>
-          <h1 className="font-display mt-2 text-5xl leading-[1.05] font-semibold text-burgundy sm:text-6xl">
-            A reliable headcount,
-            <br />
-            without chasing a single guest.
-          </h1>
-          <p className="mt-4 max-w-xl text-muted">
-            Upload the guest list. RSVP Atelier invites every guest once, reads their replies in their own words, sends gentle reminders and one clarification, seats VIPs
-            first, and emails the host one final headcount with a dietary summary when the window closes.
-          </p>
-          <div className="mt-5 flex flex-wrap gap-2 text-xs">
-            <span className="badge bg-parchment text-ink">No login</span>
-            <span className="badge bg-parchment text-ink">Caterer never contacted</span>
-            <span className="badge bg-parchment text-ink">VIPs seated first</span>
-            <span className="badge bg-parchment text-ink">Report within 2 hours</span>
+      <section className="wine-panel rise relative grid gap-8 overflow-hidden rounded-[2rem] p-6 sm:p-10 lg:grid-cols-[1.05fr_1fr] lg:items-center">
+        <Laurel className="pointer-events-none absolute -left-4 bottom-0 h-56 text-champagne/25" />
+        <Laurel className="pointer-events-none absolute right-[42%] -top-6 hidden h-40 text-champagne/15 lg:block" flip />
+        <div className="relative">
+          <div className="flex items-center gap-4">
+            <WaxSeal className="h-16 w-16 drop-shadow-lg" />
+            <p className="eyebrow !text-champagne-soft">The headcount concierge · Pune</p>
           </div>
+          <h1 className="font-display mt-5 text-5xl leading-[1.02] font-semibold sm:text-6xl">
+            Every seat, <em className="foil font-semibold">accounted for.</em>
+            <br />
+            <span className="text-[#f7ecd9]/90">Without chasing a single guest.</span>
+          </h1>
+          <p className="mt-5 max-w-xl text-[#f7ecd9]/80">
+            Drop in the guest list. RSVP Atelier writes to every guest once, reads their replies in their own words, sends gentle reminders and one clarification, seats VIPs
+            first — then hands the host one final headcount and a dietary summary when the window closes.
+          </p>
+          <div className="mt-6 flex flex-wrap gap-2 text-xs">
+            {["No login", "Caterer never contacted", "VIPs seated first", "Report within 2 hours"].map((t) => (
+              <span key={t} className="badge border border-champagne/50 bg-white/5 text-champagne-soft">
+                {t}
+              </span>
+            ))}
+          </div>
+          <Candles className="mt-6 hidden h-28 sm:block" />
         </div>
 
-        <div className="card p-5 sm:p-6">
+        <div className="invite-card rise rise-2 relative p-5 text-ink sm:p-7">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="font-display text-2xl font-semibold">New event</h2>
+            <div>
+              <p className="eyebrow">For the host or organiser</p>
+              <h2 className="font-display text-3xl font-semibold text-burgundy">Begin an event</h2>
+            </div>
             <div role="radiogroup" aria-label="Mode" className="flex rounded-full border border-linen bg-parchment p-1 text-sm">
               {(["demo", "live"] as const).map((m) => (
                 <button
@@ -255,6 +266,28 @@ export default function Home() {
         </div>
       </section>
 
+      <section aria-labelledby="how" className="rise rise-3 space-y-5">
+        <div className="flourish">
+          <h2 id="how" className="font-display text-3xl font-semibold text-burgundy">
+            How the evening comes together
+          </h2>
+        </div>
+        <ol className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {[
+            ["I", "The host uploads", "The host or organiser drops the Basil & Brass Excel (Guests + Event sheets). Every problem is listed at once; nothing is sent until the roster is clean."],
+            ["II", "Guests are invited", "Each guest gets one invitation asking if they're coming, who they're bringing and any dietary needs. Subjects start with the event ID."],
+            ["III", "Replies are read", "Guests answer in their own words. Gemini reads each reply; fixed rules decide seats, a single clarification, reminders and confirmations."],
+            ["IV", "The host gets the count", "At the deadline the window seals: VIPs first, then reply order, never over capacity. One final headcount and dietary summary goes to the host."],
+          ].map(([n, t, d]) => (
+            <li key={n} className="invite-card p-5">
+              <div className="step-num">{n}</div>
+              <h3 className="font-display mt-2 text-xl font-semibold">{t}</h3>
+              <p className="mt-1 text-sm text-muted">{d}</p>
+            </li>
+          ))}
+        </ol>
+      </section>
+
       <section aria-labelledby="sys" className="card p-5">
         <h2 id="sys" className="eyebrow">
           System status
@@ -288,7 +321,7 @@ export default function Home() {
       </section>
 
       <section id="events" aria-labelledby="my-events" className="space-y-3">
-        <h2 id="my-events" className="font-display text-3xl font-semibold">
+        <h2 id="my-events" className="font-display text-3xl font-semibold text-burgundy">
           My events
         </h2>
         {events.length === 0 ? (
