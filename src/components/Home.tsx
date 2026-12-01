@@ -1,0 +1,343 @@
+"use client";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Alert, ChannelBadge, StatusBadge, fmtTime } from "./ui";
+
+interface Status {
+  database: string;
+  databaseError: string | null;
+  gemini: { configured: boolean; model?: string };
+  resend: { configured: boolean; from: string };
+  live: { configured: boolean };
+  inbound: { configured: boolean };
+  scheduler: { cronSecretSet: boolean; lastTick: string | null; healthy: boolean };
+}
+interface Issue {
+  sheet?: string;
+  row?: number;
+  column?: string;
+  message: string;
+}
+interface EvRow {
+  id: string;
+  mode: string;
+  event_code: string;
+  event_name: string;
+  status: string;
+  created_at: string;
+  guests: number;
+}
+interface Notice {
+  id: string;
+  channel: string;
+  to_email: string;
+  subject: string;
+  body_text: string;
+  status: string;
+  error: string | null;
+  created_at: string;
+}
+
+function Dot({ ok, warn }: { ok: boolean; warn?: boolean }) {
+  return <span aria-hidden className={`inline-block h-2 w-2 rounded-full ${ok ? "bg-sage" : warn ? "bg-amber" : "bg-burgundy"}`} />;
+}
+
+export default function Home() {
+  const router = useRouter();
+  const [status, setStatus] = useState<Status | null>(null);
+  const [events, setEvents] = useState<EvRow[]>([]);
+  const [notices, setNotices] = useState<Notice[]>([]);
+  const [mode, setMode] = useState<"demo" | "live">("demo");
+  const [liveKey, setLiveKey] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const [drag, setDrag] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [issues, setIssues] = useState<Issue[]>([]);
+  const [hostNote, setHostNote] = useState<string | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const load = useCallback(async () => {
+    fetch("/api/status").then((r) => r.json()).then(setStatus).catch(() => null);
+    const r = await fetch("/api/events").catch(() => null);
+    if (r?.ok) setEvents((await r.json()).events);
+    const n = await fetch("/api/rejections").catch(() => null);
+    if (n?.ok) setNotices((await n.json()).notices);
+  }, []);
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  async function upload(f: File | null = file) {
+    if (!f) {
+      setError("Choose or drop an .xlsx file first.");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    setIssues([]);
+    setHostNote(null);
+    const fd = new FormData();
+    fd.append("file", f);
+    fd.append("mode", mode);
+    if (mode === "live") fd.append("liveKey", liveKey);
+    try {
+      const r = await fetch("/api/events", { method: "POST", body: fd });
+      const j = await r.json().catch(() => ({ error: `Upload failed (HTTP ${r.status}).` }));
+      if (r.ok) {
+        router.push(`/e/${j.id}`);
+        return;
+      }
+      setError(j.error ?? "Upload failed.");
+      setIssues(j.errors ?? []);
+      if (r.status === 422 && j.errors) {
+        setHostNote(
+          j.hostNotified
+            ? j.channel === "simulated"
+              ? "The host has been notified by a simulated email (shown below). Demo mode never sends real email."
+              : "The host has been emailed the list of problems via Resend."
+            : j.hostNotice === "no_valid_host_email"
+              ? "No valid host email was found in the file, so the host could not be notified."
+              : `The host notification could not be delivered: ${j.hostNoticeError ?? j.hostNotice}.`,
+        );
+      }
+      load();
+    } catch {
+      setError("Network error — the upload did not reach the server. Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function useSample() {
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await fetch("/api/sample");
+      const blob = await r.blob();
+      const name = /filename="([^"]+)"/.exec(r.headers.get("content-disposition") ?? "")?.[1] ?? "demo-roster.xlsx";
+      const f = new File([blob], name, { type: blob.type });
+      setFile(f);
+      await upload(f);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const liveReady = status?.live.configured;
+
+  return (
+    <div className="space-y-10">
+      <section className="grid gap-8 pt-4 lg:grid-cols-[1.1fr_1fr] lg:items-center">
+        <div>
+          <p className="eyebrow text-champagne">Headcount concierge</p>
+          <h1 className="font-display mt-2 text-5xl leading-[1.05] font-semibold text-burgundy sm:text-6xl">
+            A reliable headcount,
+            <br />
+            without chasing a single guest.
+          </h1>
+          <p className="mt-4 max-w-xl text-muted">
+            Upload the guest list. RSVP Atelier invites every guest once, reads their replies in their own words, sends gentle reminders and one clarification, seats VIPs
+            first, and emails the host one final headcount with a dietary summary when the window closes.
+          </p>
+          <div className="mt-5 flex flex-wrap gap-2 text-xs">
+            <span className="badge bg-parchment text-ink">No login</span>
+            <span className="badge bg-parchment text-ink">Caterer never contacted</span>
+            <span className="badge bg-parchment text-ink">VIPs seated first</span>
+            <span className="badge bg-parchment text-ink">Report within 2 hours</span>
+          </div>
+        </div>
+
+        <div className="card p-5 sm:p-6">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-display text-2xl font-semibold">New event</h2>
+            <div role="radiogroup" aria-label="Mode" className="flex rounded-full border border-linen bg-parchment p-1 text-sm">
+              {(["demo", "live"] as const).map((m) => (
+                <button
+                  key={m}
+                  role="radio"
+                  aria-checked={mode === m}
+                  onClick={() => setMode(m)}
+                  className={`rounded-full px-3 py-1 font-semibold ${mode === m ? "bg-burgundy text-ivory" : "text-muted"}`}
+                >
+                  {m === "demo" ? "Demo" : "Live"}
+                </button>
+              ))}
+            </div>
+          </div>
+          <p className="mt-1 text-sm text-muted">
+            {mode === "demo"
+              ? "Demo: simulated inbox and outbox, type any guest reply, fast-forward time. Never sends real email."
+              : "Live: real email via Resend and the minute-level scheduler. Requires the organiser's private live-access key."}
+          </p>
+
+          {mode === "live" && !liveReady ? (
+            <div className="mt-3">
+              <Alert tone="warn" title="Live mode is not configured on this deployment">
+                Real sending needs <span className="mono">RESEND_API_KEY</span> and <span className="mono">LIVE_ACCESS_KEY</span>. Demo mode remains fully functional.
+              </Alert>
+            </div>
+          ) : null}
+
+          <div
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDrag(true);
+            }}
+            onDragLeave={() => setDrag(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setDrag(false);
+              const f = e.dataTransfer.files?.[0];
+              if (f) setFile(f);
+            }}
+            className={`mt-4 rounded-2xl border-2 border-dashed p-6 text-center transition ${drag ? "border-burgundy bg-wine-50" : "border-champagne/70 bg-ivory"}`}
+          >
+            <p className="font-display text-xl">{file ? file.name : "Drop the guest list here"}</p>
+            <p className="mt-1 text-xs text-muted">Excel .xlsx with sheets “Guests” and “Event” · max 5 MB</p>
+            <div className="mt-3 flex flex-wrap justify-center gap-2">
+              <button className="btn btn-ghost" onClick={() => inputRef.current?.click()}>
+                Choose file
+              </button>
+              <a className="btn btn-ghost" href="/api/template">
+                Download template
+              </a>
+            </div>
+            <input
+              ref={inputRef}
+              type="file"
+              accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+              className="sr-only"
+              aria-label="Guest list file"
+              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+            />
+          </div>
+
+          {mode === "live" && liveReady ? (
+            <label className="mt-3 block text-sm">
+              <span className="eyebrow">Organiser live-access key</span>
+              <input className="field mt-1" type="password" autoComplete="off" value={liveKey} onChange={(e) => setLiveKey(e.target.value)} />
+            </label>
+          ) : null}
+
+          <div className="mt-4 flex flex-wrap gap-2">
+            <button className="btn btn-primary" disabled={busy || !file || (mode === "live" && (!liveReady || !liveKey))} onClick={() => upload()}>
+              {busy ? "Checking…" : "Validate & review roster"}
+            </button>
+            {mode === "demo" ? (
+              <button className="btn btn-gold" disabled={busy} onClick={useSample} title="Generates a new random roster each time">
+                Try a random demo roster
+              </button>
+            ) : null}
+          </div>
+
+          <div aria-live="polite" className="mt-4 space-y-3">
+            {error ? (
+              <Alert tone="error" title={error}>
+                {issues.length ? (
+                  <ul className="mt-1 list-disc space-y-1 pl-5">
+                    {issues.map((i, k) => (
+                      <li key={k}>
+                        {i.sheet ? <b>{i.sheet}</b> : null}
+                        {i.row ? ` · row ${i.row}` : ""}
+                        {i.column ? ` · ${i.column}` : ""}
+                        {i.sheet || i.row || i.column ? ": " : ""}
+                        {i.message}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </Alert>
+            ) : null}
+            {hostNote ? <Alert tone="info">{hostNote}</Alert> : null}
+          </div>
+        </div>
+      </section>
+
+      <section aria-labelledby="sys" className="card p-5">
+        <h2 id="sys" className="eyebrow">
+          System status
+        </h2>
+        {status ? (
+          <ul className="mt-3 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-5">
+            <li className="flex items-center gap-2">
+              <Dot ok={status.database === "ok"} /> Database: {status.database === "ok" ? "Neon connected" : status.database === "error" ? "error" : "not configured"}
+            </li>
+            <li className="flex items-center gap-2">
+              <Dot ok={status.gemini.configured} warn /> Gemini: {status.gemini.configured ? status.gemini.model : "not configured (rules fallback only)"}
+            </li>
+            <li className="flex items-center gap-2">
+              <Dot ok={status.live.configured} warn /> Live email: {status.live.configured ? "configured (Resend)" : "unconfigured"}
+            </li>
+            <li className="flex items-center gap-2">
+              <Dot ok={status.inbound.configured} warn /> Inbound webhook: {status.inbound.configured ? "configured" : "awaiting verified domain"}
+            </li>
+            <li className="flex items-center gap-2">
+              <Dot ok={status.scheduler.healthy} warn /> Scheduler: {status.scheduler.lastTick ? `last tick ${fmtTime(status.scheduler.lastTick)}` : "no tick recorded yet"}
+            </li>
+          </ul>
+        ) : (
+          <p className="mt-2 text-sm text-muted">Checking…</p>
+        )}
+        {status?.database && status.database !== "ok" ? (
+          <div className="mt-3">
+            <Alert tone="error">The database is not reachable, so events cannot be stored. {status.databaseError}</Alert>
+          </div>
+        ) : null}
+      </section>
+
+      <section id="events" aria-labelledby="my-events" className="space-y-3">
+        <h2 id="my-events" className="font-display text-3xl font-semibold">
+          My events
+        </h2>
+        {events.length === 0 ? (
+          <p className="text-sm text-muted">No events in this browser yet. Upload a guest list or try a random demo roster to begin.</p>
+        ) : (
+          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {events.map((e) => (
+              <li key={e.id}>
+                <Link href={`/e/${e.id}`} className="card block p-4 hover:border-champagne">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="mono text-xs text-muted">[{e.event_code}]</span>
+                    <span className="flex gap-1">
+                      <span className={`badge ${e.mode === "live" ? "bg-burgundy text-ivory" : "border border-dashed border-champagne text-burgundy-deep"}`}>{e.mode}</span>
+                      <StatusBadge s={e.status} />
+                    </span>
+                  </div>
+                  <div className="font-display mt-2 text-xl font-semibold">{e.event_name}</div>
+                  <div className="text-xs text-muted">
+                    {e.guests} guests · created {fmtTime(e.created_at)}
+                  </div>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {notices.length ? (
+        <section aria-labelledby="notices" className="space-y-3">
+          <h2 id="notices" className="font-display text-2xl font-semibold">
+            Host notices for rejected uploads
+          </h2>
+          <ul className="space-y-3">
+            {notices.map((n) => (
+              <li key={n.id} className="card p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold">{n.subject}</span>
+                  <ChannelBadge channel={n.channel} status={n.status} />
+                </div>
+                <div className="text-xs text-muted">
+                  To {n.to_email} · {fmtTime(n.created_at)}
+                  {n.error ? ` · ${n.error}` : ""}
+                </div>
+                <pre className="mono mt-2 whitespace-pre-wrap text-xs">{n.body_text}</pre>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+    </div>
+  );
+}
