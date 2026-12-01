@@ -1,7 +1,7 @@
 /** Email templates. Every subject starts with "[event_id]". */
-export type EmailKind = "invite" | "reminder" | "clarification" | "waitlist" | "escalation" | "final" | "rejection";
+export type EmailKind = "invite" | "reminder" | "clarification" | "acknowledgement" | "waitlist" | "escalation" | "final" | "rejection";
 
-export const GUEST_KINDS: EmailKind[] = ["invite", "reminder", "clarification", "waitlist"];
+export const GUEST_KINDS: EmailKind[] = ["invite", "reminder", "clarification", "acknowledgement", "waitlist"];
 export const HOST_KINDS: EmailKind[] = ["escalation", "final", "rejection"];
 
 interface Ev {
@@ -67,5 +67,21 @@ export function rejectionEmail(eventCode: string | null, errors: { sheet?: strin
   return {
     subject: `[${eventCode ?? "UNKNOWN-EVENT"}] Guest list upload rejected — action needed`,
     body: `The guest list${filename ? ` "${filename}"` : ""} could not be accepted, so NO emails have been sent to any guest.\n\nPlease fix the following and upload again:\n${list}\n\n— RSVP Atelier`,
+  };
+}
+
+export function acknowledgementEmail(ev: Ev, g: G, r: { plusOnes: number; dietary: { requirement: string; count: number; quantified: boolean; person: string }[] }) {
+  const party = r.plusOnes === 0 ? "just you (1 seat)" : `you plus ${r.plusOnes} (${r.plusOnes + 1} seats)`;
+  const diet = r.dietary.length ? r.dietary.map((d) => `${d.requirement}${d.quantified && d.count > 1 ? ` ×${d.count}` : ""} (${d.person})`).join(", ") : "none stated";
+  return {
+    subject: `[${ev.eventCode}] RSVP received: ${ev.eventName}`,
+    body: `Dear ${firstName(g.name)},
+
+Thank you — we've recorded your RSVP for ${ev.eventName}:
+- Attending: yes
+- Party: ${party}
+- Dietary requirements: ${diet}
+
+If anything is wrong, simply reply with the correction before replies close at ${fmt(ev.deadlineAt)}. Seats are confirmed when replies close; VIP guests are seated first and then in reply order, and we will email you only if you end up on the waitlist.${footer(g)}`,
   };
 }

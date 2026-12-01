@@ -7,10 +7,11 @@ import { interpretReply } from "../ai/interpret";
 import type { RosterEvent, RosterGuest, ValidationIssue } from "../xlsx/validate";
 import { allocateSeats } from "./allocation";
 import { eventNow, wallNow } from "./clock";
-import { clarificationEmail, escalationEmail, inviteEmail, rejectionEmail, reminderEmail, waitlistEmail, type EmailKind } from "./emails";
+import { acknowledgementEmail, clarificationEmail, escalationEmail, inviteEmail, rejectionEmail, reminderEmail, waitlistEmail, type EmailKind } from "./emails";
 import { buildFinalReport, type FinalStatus, type ReportGuest } from "./report";
 import { decideReply, isContactable, type GuestState } from "./state";
-import { replyToFor, sendViaResend } from "../mail/adapter";
+import { liveChannel, replyToFor, sendViaResend } from "../mail/adapter";
+import { pollGmailInbox, sendViaGmail } from "../mail/gmail";
 
 export const MAX_REMINDERS = 2;
 export const MAX_PARSE_ATTEMPTS = 3;
@@ -92,7 +93,7 @@ interface EnqueueArgs {
   guestId: string | null;
   ownerSession?: string | null;
   kind: EmailKind;
-  channel: "simulated" | "resend";
+  channel: "simulated" | "resend" | "gmail";
   to: string;
   subject: string;
   body: string;
@@ -108,7 +109,7 @@ export async function enqueueEmail(q: Queryable, a: EnqueueArgs): Promise<boolea
   );
   return rows.length > 0;
 }
-const channelFor = (ev: EventRow) => (ev.mode === "live" ? "resend" : "simulated") as "resend" | "simulated";
+const channelFor = (ev: EventRow): "simulated" | "resend" | "gmail" => (ev.mode === "live" ? (liveChannel() ?? "resend") : "simulated");
 
 /** Re-checks, immediately before sending, whether this email may still go out. Returns a suppression reason or null. */
 export async function eligibility(q: Queryable, row: any): Promise<string | null> {
@@ -134,6 +135,9 @@ export async function eligibility(q: Queryable, row: any): Promise<string | null
       if (!open) return "rsvp_window_closed";
       if (g.first_reply_at) return "guest_already_replied";
       return null;
+    case "acknowledgement":
+      if (!open) return "rsvp_window_closed";
+      return g.state === "CONFIRMED" ? null : "no_longer_confirmed";
     case "clarification":
       if (!open) return "rsvp_window_closed";
       return g.state === "AWAITING_CLARIFICATION" ? null : "no_longer_needs_clarification";
@@ -171,7 +175,7 @@ export async function dispatchOutbox(db: Db, filter: { eventId?: string | null; 
            SELECT id FROM outbox WHERE ${where} AND (
              status='queued'
              OR (status='sending' AND locked_until < now())
-             OR (status='failed' AND channel='resend' AND attempts < $1 AND error LIKE 'retryable:%' AND locked_until < now())
+             OR (status='failed' AND channel<>'simulated' AND attempts < $1 AND error LIKE 'retryable:%' AND locked_until < now())
            ) ORDER BY seq LIMIT 1 FOR UPDATE SKIP LOCKED)
          RETURNING *`,
         params,
@@ -196,7 +200,8 @@ export async function dispatchOutbox(db: Db, filter: { eventId?: string | null; 
       const g = await db.query(`SELECT reply_token FROM guests WHERE id=$1`, [claimed.guest_id]);
       replyTo = g.rows[0] ? replyToFor(g.rows[0].reply_token) : undefined;
     }
-    const res = await sendViaResend({ to: claimed.to_email, subject: claimed.subject, text: claimed.body_text, idempotencyKey: claimed.idempotency_key, replyTo });
+    const out = { to: claimed.to_email, subject: claimed.subject, text: claimed.body_text, idempotencyKey: claimed.idempotency_key, replyTo };
+    const res = claimed.channel === "gmail" ? await sendViaGmail(out) : await sendViaResend(out);
     if (res.ok) {
       await db.query(`UPDATE outbox SET status='sent', sent_at=now(), provider_message_id=$2, error=NULL, locked_until=NULL WHERE id=$1`, [claimed.id, res.providerId]);
       await audit(db, claimed.event_id, "email_sent", { kind: claimed.kind, to: claimed.to_email, subject: claimed.subject, provider_id: res.providerId }, { guestId: claimed.guest_id });
@@ -260,7 +265,7 @@ export async function recordRejection(
       guestId: null,
       ownerSession: args.ownerSession,
       kind: "rejection",
-      channel: args.mode === "live" ? "resend" : "simulated",
+      channel: args.mode === "live" ? (liveChannel() ?? "resend") : "simulated",
       to: args.hostEmail,
       subject: m.subject,
       body: m.body,
@@ -311,7 +316,7 @@ export async function startEvent(db: Db, eventId: string) {
 
 // ---------------------------------------------------------------- inbound
 export interface InboundInput {
-  channel: "simulated" | "resend";
+  channel: "simulated" | "resend" | "gmail";
   providerMessageId: string;
   from: string;
   to?: string | null;
@@ -508,6 +513,10 @@ async function runParse(db: Db, job: any, final: boolean): Promise<"done" | "ret
       interp.error,
     ]);
     await q.query(`UPDATE inbound_messages SET status='processed', note=$2 WHERE id=$1`, [inboundId, d.label]);
+    if ((d.label === "confirmed" || d.label === "updated_confirmation") && !d.optedOut) {
+      const m = acknowledgementEmail(evInfo(ev), { name: g.name, replyToken: g.reply_token }, { plusOnes: d.plusOnes ?? 0, dietary: d.dietary ?? [] });
+      await enqueueEmail(q, { eventId: ev.id, guestId: g.id, kind: "acknowledgement", channel: channelFor(ev), to: g.email, subject: m.subject, body: m.body, key: `ack:${inboundId}`, at: eventNow(ev) });
+    }
     if (d.sendClarification && g.clarifications_sent < 1) {
       const m = clarificationEmail(evInfo(ev), { name: g.name, replyToken: g.reply_token });
       const fresh = await enqueueEmail(q, { eventId: ev.id, guestId: g.id, kind: "clarification", channel: channelFor(ev), to: g.email, subject: m.subject, body: m.body, key: `clarify:${g.id}`, at: eventNow(ev) });
@@ -639,8 +648,18 @@ export async function processEvent(db: Db, eventId: string) {
 }
 
 /** Cron entry point: processes every active event and pending outbox, oldest first, within a time budget. */
+/** Pulls real guest replies from the Gmail inbox into the same ingestion pipeline. */
+export async function pollInbound(db: Db) {
+  if (liveChannel() !== "gmail") return null;
+  return pollGmailInbox(async (m) => {
+    const r = await ingestReply(db, { channel: "gmail", providerMessageId: m.messageId, from: m.from, to: m.to, subject: m.subject, text: m.text });
+    return Boolean(r);
+  });
+}
+
 export async function tick(db: Db, budgetMs = 45_000) {
   const started = Date.now();
+  const inbound = await pollInbound(db).catch((e) => ({ checked: 0, ingested: 0, error: (e as Error).message }));
   const { rows } = await db.query(
     `SELECT DISTINCT e.id FROM events e LEFT JOIN outbox o ON o.event_id=e.id AND o.status IN ('queued','sending','failed')
      WHERE e.status='RUNNING' OR o.id IS NOT NULL`,
@@ -654,7 +673,7 @@ export async function tick(db: Db, budgetMs = 45_000) {
   await dispatchOutbox(db, { eventId: null, limit: 50 });
   const purged = await db.query(`DELETE FROM events WHERE mode='demo' AND created_at < now() - interval '7 days' RETURNING id`);
   await db.query(`DELETE FROM upload_rejections WHERE created_at < now() - interval '7 days'`);
-  return { events: processed, purgedDemoEvents: purged.rows.length };
+  return { events: processed, purgedDemoEvents: purged.rows.length, inbound };
 }
 
 /**

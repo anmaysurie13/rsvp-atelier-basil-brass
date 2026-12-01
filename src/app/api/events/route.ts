@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createEvent, recordRejection } from "@/lib/engine/core";
-import { liveConfigured } from "@/lib/mail/adapter";
+import { liveChannel, liveConfigured } from "@/lib/mail/adapter";
 import { handle, jsonError, safeEqual, sessionId } from "@/lib/server/session";
 import { MAX_FILE_BYTES, validateRosterBuffer } from "@/lib/xlsx/validate";
 
@@ -8,7 +8,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-const MAX_LIVE_GUESTS = Number(process.env.MAX_LIVE_GUESTS || 25);
+const MAX_LIVE_GUESTS = Number(process.env.MAX_LIVE_GUESTS || 150);
 
 export async function GET() {
   return handle(async (db) => {
@@ -36,7 +36,7 @@ export async function POST(req: Request) {
     if (!(file instanceof File)) return jsonError(400, "Please choose an .xlsx file to upload.");
     if (file.size > MAX_FILE_BYTES) return jsonError(413, "File is larger than 5 MB.");
     if (mode === "live") {
-      if (!liveConfigured()) return jsonError(409, "Live mode is not configured on this deployment (RESEND_API_KEY and LIVE_ACCESS_KEY are required). Use demo mode.");
+      if (!liveConfigured()) return jsonError(409, "Live mode is not configured on this deployment (a Gmail app password or Resend key, plus LIVE_ACCESS_KEY, are required). Use demo mode.");
       const key = String(form.get("liveKey") ?? "");
       if (!key || !safeEqual(key, process.env.LIVE_ACCESS_KEY!)) return jsonError(403, "The organiser live-access key is incorrect. Live events send real email, so they need the deployment's private key.");
     }
@@ -51,7 +51,7 @@ export async function POST(req: Request) {
           hostNotified: rej.notified,
           hostNotice: rej.notifyStatus,
           hostNoticeError: rej.notifyError,
-          channel: mode === "live" ? "resend" : "simulated",
+          channel: mode === "live" ? liveChannel() : "simulated",
         },
         { status: 422 },
       );

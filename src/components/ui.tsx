@@ -23,7 +23,7 @@ export function ChannelBadge({ channel, status }: { channel: string; status: str
   if (status === "failed") return <span className="badge bg-wine-50 text-burgundy">Failed</span>;
   if (status === "queued" || status === "sending") return <span className="badge bg-champagne-soft text-burgundy-deep">Queued</span>;
   if (channel === "simulated") return <span className="badge border border-dashed border-champagne text-burgundy-deep">Simulated · not delivered</span>;
-  return <span className="badge bg-sage-50 text-sage">Delivered via Resend</span>;
+  return <span className="badge bg-sage-50 text-sage">Delivered via {channel === "gmail" ? "Gmail" : "Resend"}</span>;
 }
 
 export function Stat({ label, value, hint, tone }: { label: string; value: React.ReactNode; hint?: React.ReactNode; tone?: "gold" | "wine" }) {

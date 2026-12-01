@@ -9,7 +9,7 @@ interface Status {
   databaseError: string | null;
   gemini: { configured: boolean; model?: string };
   resend: { configured: boolean; from: string };
-  live: { configured: boolean };
+  live: { configured: boolean; channel: string | null; sender: string | null };
   inbound: { configured: boolean };
   scheduler: { cronSecretSet: boolean; lastTick: string | null; healthy: boolean };
 }
@@ -96,7 +96,7 @@ export default function Home() {
           j.hostNotified
             ? j.channel === "simulated"
               ? "The host has been notified by a simulated email (shown below). Demo mode never sends real email."
-              : "The host has been emailed the list of problems via Resend."
+              : "The host has been emailed the list of problems."
             : j.hostNotice === "no_valid_host_email"
               ? "No valid host email was found in the file, so the host could not be notified."
               : `The host notification could not be delivered: ${j.hostNoticeError ?? j.hostNotice}.`,
@@ -169,13 +169,13 @@ export default function Home() {
           <p className="mt-1 text-sm text-muted">
             {mode === "demo"
               ? "Demo: simulated inbox and outbox, type any guest reply, fast-forward time. Never sends real email."
-              : "Live: real email via Resend and the minute-level scheduler. Requires the organiser's private live-access key."}
+              : "Live: real email to every guest address in the sheet, real replies read from the inbox every minute. Requires the organiser's private live-access key."}
           </p>
 
           {mode === "live" && !liveReady ? (
             <div className="mt-3">
               <Alert tone="warn" title="Live mode is not configured on this deployment">
-                Real sending needs <span className="mono">RESEND_API_KEY</span> and <span className="mono">LIVE_ACCESS_KEY</span>. Demo mode remains fully functional.
+                Real sending needs a Gmail app password (or Resend key) and <span className="mono">LIVE_ACCESS_KEY</span>. Demo mode remains fully functional.
               </Alert>
             </div>
           ) : null}
@@ -268,10 +268,10 @@ export default function Home() {
               <Dot ok={status.gemini.configured} warn /> Gemini: {status.gemini.configured ? status.gemini.model : "not configured (rules fallback only)"}
             </li>
             <li className="flex items-center gap-2">
-              <Dot ok={status.live.configured} warn /> Live email: {status.live.configured ? "configured (Resend)" : "unconfigured"}
+              <Dot ok={status.live.configured} warn /> Live email: {status.live.configured ? `configured (${status.live.channel === "gmail" ? `Gmail · ${status.live.sender}` : "Resend"})` : "unconfigured"}
             </li>
             <li className="flex items-center gap-2">
-              <Dot ok={status.inbound.configured} warn /> Inbound webhook: {status.inbound.configured ? "configured" : "awaiting verified domain"}
+              <Dot ok={status.inbound.configured} warn /> Inbound replies: {status.inbound.configured ? (status.live.channel === "gmail" ? "Gmail inbox polled every minute" : "Resend webhook") : "not configured"}
             </li>
             <li className="flex items-center gap-2">
               <Dot ok={status.scheduler.healthy} warn /> Scheduler: {status.scheduler.lastTick ? `last tick ${fmtTime(status.scheduler.lastTick)}` : "no tick recorded yet"}

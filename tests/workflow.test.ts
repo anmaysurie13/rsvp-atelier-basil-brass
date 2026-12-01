@@ -264,3 +264,25 @@ describe("persistence + AI failure", () => {
     expect(Number((await getEvent(db, ev.id))!.clock_offset_ms)).toBe(31 * 60_000);
   });
 });
+
+describe("revert-back confirmations", () => {
+  it("acknowledges each understood acceptance (and updates), never a decline or opt-out", async () => {
+    const ev = await seedEvent(db, { guests: guestRows(4), window: 60, gap: 50 });
+    await startEvent(db, ev.id);
+    await reply(db, ev.id, "T100", "YES +1 diet:vegan");
+    await reply(db, ev.id, "T100", "YES +2"); // correction -> second acknowledgement
+    await reply(db, ev.id, "T101", "NO");
+    await reply(db, ev.id, "T102", "STOP");
+    await reply(db, ev.id, "T103", "MAYBE");
+    const out = await outbox(db, ev.id);
+    const acks = out.filter((o) => o.kind === "acknowledgement");
+    const g0 = await guestByCode(db, ev.id, "T100");
+    expect(acks.map((o) => o.to_email)).toEqual([g0.email, g0.email]);
+    expect(acks.every((o) => o.subject === "[EVX-9] RSVP received: Test Supper" && o.status === "simulated")).toBe(true);
+    expect(acks[0].body_text).toMatch(/you plus 1 \(2 seats\)/);
+    expect(acks[0].body_text).toMatch(/vegan/);
+    expect(acks[1].body_text).toMatch(/you plus 2 \(3 seats\)/);
+    const toDeclined = out.filter((o) => o.kind !== "invite" && o.guest_id !== g0.id && o.kind !== "clarification");
+    expect(toDeclined).toHaveLength(0);
+  });
+});

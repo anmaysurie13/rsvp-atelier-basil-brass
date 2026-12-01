@@ -10,11 +10,18 @@ export type SendResult = { ok: true; providerId: string | null } | { ok: false; 
 export function resendConfigured() {
   return Boolean(process.env.RESEND_API_KEY);
 }
+export type LiveChannel = "gmail" | "resend";
+/** Gmail (free, any recipient, real replies) is preferred; Resend without a domain can only reach the account owner. */
+export function liveChannel(): LiveChannel | null {
+  if (process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD) return "gmail";
+  if (resendConfigured()) return "resend";
+  return null;
+}
 export function liveConfigured() {
-  return resendConfigured() && Boolean(process.env.LIVE_ACCESS_KEY);
+  return liveChannel() !== null && Boolean(process.env.LIVE_ACCESS_KEY);
 }
 export function inboundConfigured() {
-  return Boolean(process.env.RESEND_WEBHOOK_SECRET && process.env.INBOUND_REPLY_DOMAIN);
+  return liveChannel() === "gmail" || Boolean(process.env.RESEND_WEBHOOK_SECRET && process.env.INBOUND_REPLY_DOMAIN);
 }
 export function replyToFor(token: string): string | undefined {
   const d = process.env.INBOUND_REPLY_DOMAIN;

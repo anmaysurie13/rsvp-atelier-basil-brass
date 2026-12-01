@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getDb, isDbConfigured } from "@/lib/db";
 import { geminiConfigured, geminiModel } from "@/lib/ai/gemini";
-import { inboundConfigured, liveConfigured, resendConfigured } from "@/lib/mail/adapter";
+import { inboundConfigured, liveChannel, liveConfigured, resendConfigured } from "@/lib/mail/adapter";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -28,7 +28,7 @@ export async function GET() {
       databaseError: dbError,
       gemini: geminiConfigured() ? { configured: true, model: geminiModel() } : { configured: false },
       resend: { configured: resendConfigured(), from: process.env.RESEND_FROM || "RSVP Atelier <onboarding@resend.dev>" },
-      live: { configured: liveConfigured() },
+      live: { configured: liveConfigured(), channel: liveChannel(), sender: liveChannel() === "gmail" ? process.env.GMAIL_USER : null },
       inbound: { configured: inboundConfigured() },
       scheduler: { cronSecretSet: Boolean(process.env.CRON_SECRET), lastTick, healthy: schedulerHealthy },
     },

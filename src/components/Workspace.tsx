@@ -182,7 +182,7 @@ function Overview({ view, busy, act, id, left }: { view: EventView; busy: string
           <div>
             <h2 className="font-display text-2xl font-semibold">Roster validated — {s.guests} guests ready</h2>
             <p className="text-sm text-muted">
-              Review the roster in <b>Guests</b>. Starting sends one invitation to every guest {ev.mode === "demo" ? "(simulated)" : "via Resend"} and starts the {ev.rsvpWindowMinutes}-minute RSVP window.
+              Review the roster in <b>Guests</b>. Starting sends one invitation to every guest {ev.mode === "demo" ? "(simulated)" : "by real email"} and starts the {ev.rsvpWindowMinutes}-minute RSVP window.
             </p>
           </div>
           <button
@@ -441,7 +441,7 @@ function Inbox({ view, act, busy, id }: { view: EventView; act: Act; busy: strin
       <div className="card h-fit space-y-3 p-5">
         <h2 className="font-display text-2xl font-semibold">Reply simulator</h2>
         {ev.mode !== "demo" ? (
-          <Alert tone="info">Live event: guest replies arrive by real email through the signed Resend webhook{""} — the simulator is disabled.</Alert>
+          <Alert tone="info">Live event: guest replies arrive by real email and are read from the inbox every minute — the simulator is disabled.</Alert>
         ) : ev.status === "READY" ? (
           <Alert tone="info">Start the event to send invitations before simulating replies.</Alert>
         ) : (

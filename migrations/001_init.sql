@@ -51,7 +51,7 @@ CREATE TABLE IF NOT EXISTS inbound_messages (
   id                    uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   event_id              uuid REFERENCES events(id) ON DELETE CASCADE,
   guest_id              uuid REFERENCES guests(id) ON DELETE CASCADE,
-  channel               text NOT NULL CHECK (channel IN ('simulated','resend')),
+  channel               text NOT NULL CHECK (channel IN ('simulated','resend','gmail')),
   provider_message_id   text NOT NULL,
   from_email            text NOT NULL,
   to_email              text,
@@ -102,7 +102,7 @@ CREATE TABLE IF NOT EXISTS outbox (
   guest_id              uuid REFERENCES guests(id) ON DELETE CASCADE,
   owner_session         text,
   kind                  text NOT NULL,
-  channel               text NOT NULL CHECK (channel IN ('simulated','resend')),
+  channel               text NOT NULL CHECK (channel IN ('simulated','resend','gmail')),
   to_email              text NOT NULL,
   subject               text NOT NULL,
   body_text             text NOT NULL,
@@ -152,3 +152,9 @@ CREATE TABLE IF NOT EXISTS audit_logs (
   created_at            timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS audit_event_idx ON audit_logs(event_id, id);
+
+-- 002: allow the Gmail channel on databases created before it existed.
+ALTER TABLE outbox DROP CONSTRAINT IF EXISTS outbox_channel_check;
+ALTER TABLE outbox ADD CONSTRAINT outbox_channel_check CHECK (channel IN ('simulated','resend','gmail'));
+ALTER TABLE inbound_messages DROP CONSTRAINT IF EXISTS inbound_messages_channel_check;
+ALTER TABLE inbound_messages ADD CONSTRAINT inbound_messages_channel_check CHECK (channel IN ('simulated','resend','gmail'));
