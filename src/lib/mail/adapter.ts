@@ -18,7 +18,7 @@ export function liveChannel(): LiveChannel | null {
   return null;
 }
 export function liveConfigured() {
-  return liveChannel() !== null && Boolean(process.env.LIVE_ACCESS_KEY);
+  return liveChannel() !== null;
 }
 export function inboundConfigured() {
   return liveChannel() === "gmail" || Boolean(process.env.RESEND_WEBHOOK_SECRET && process.env.INBOUND_REPLY_DOMAIN);

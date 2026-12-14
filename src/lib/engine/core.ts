@@ -153,10 +153,11 @@ export async function eligibility(q: Queryable, row: any): Promise<string | null
 }
 
 /** Claims and sends queued emails one at a time (row-locked, safe under parallel ticks). */
-export async function dispatchOutbox(db: Db, filter: { eventId?: string | null; ownerSession?: string; limit?: number } = {}) {
+export async function dispatchOutbox(db: Db, filter: { eventId?: string | null; ownerSession?: string; limit?: number; until?: number } = {}) {
   let sent = 0;
   const limit = filter.limit ?? 500;
   for (let i = 0; i < limit; i++) {
+    if (filter.until && Date.now() > filter.until) break; // the scheduler sends the rest
     const params: unknown[] = [MAX_SEND_ATTEMPTS];
     let where = "TRUE";
     if (filter.eventId === null) where = "event_id IS NULL";
@@ -281,7 +282,7 @@ export async function recordRejection(
 }
 
 // ---------------------------------------------------------------- start
-export async function startEvent(db: Db, eventId: string) {
+export async function startEvent(db: Db, eventId: string, opts: { until?: number } = {}) {
   const result = await db.tx(async (q) => {
     const ev = await lockEvent(q, eventId);
     if (!ev) throw new Error("Event not found");
@@ -310,7 +311,7 @@ export async function startEvent(db: Db, eventId: string) {
     await audit(q, ev.id, "event_started", { invites: guests.length, deadline: deadline.toISOString() }, { actor: "organiser", at: t0 });
     return { started: true, ev: updated };
   });
-  await processEvent(db, eventId);
+  await processEvent(db, eventId, opts);
   return result;
 }
 
@@ -619,7 +620,7 @@ async function runClose(db: Db, eventId: string) {
 }
 
 /** Runs every due job for one event, in time order, then drains its outbox. Safe to call concurrently. */
-export async function processEvent(db: Db, eventId: string) {
+export async function processEvent(db: Db, eventId: string, opts: { until?: number } = {}) {
   let ran = 0;
   for (let i = 0; i < 500; i++) {
     const ev = await getEvent(db, eventId);
@@ -641,9 +642,9 @@ export async function processEvent(db: Db, eventId: string) {
       await audit(db, eventId, "job_error", { kind: job.kind, error: msg, attempt: job.attempts });
     }
     // Send what each step produced before the next step runs (e.g. escalations before the final report).
-    await dispatchOutbox(db, { eventId });
+    await dispatchOutbox(db, { eventId, until: opts.until });
   }
-  await dispatchOutbox(db, { eventId });
+  await dispatchOutbox(db, { eventId, until: opts.until });
   return ran;
 }
 
@@ -667,7 +668,7 @@ export async function tick(db: Db, budgetMs = 45_000) {
   let processed = 0;
   for (const r of rows) {
     if (Date.now() - started > budgetMs) break;
-    await processEvent(db, r.id);
+    await processEvent(db, r.id, { until: started + budgetMs });
     processed++;
   }
   await dispatchOutbox(db, { eventId: null, limit: 50 });

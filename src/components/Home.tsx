@@ -53,8 +53,7 @@ export default function Home() {
   const [status, setStatus] = useState<Status | null>(null);
   const [events, setEvents] = useState<EvRow[]>([]);
   const [notices, setNotices] = useState<Notice[]>([]);
-  const [mode, setMode] = useState<"demo" | "live">("demo");
-  const [liveKey, setLiveKey] = useState("");
+  const [mode, setMode] = useState<"demo" | "live">("live");
   const [file, setFile] = useState<File | null>(null);
   const [drag, setDrag] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -75,7 +74,7 @@ export default function Home() {
     load();
   }, [load]);
 
-  async function upload(f: File | null = file) {
+  async function upload(f: File | null = file, asMode: "demo" | "live" = mode) {
     if (!f) {
       setError("Choose or drop an .xlsx file first.");
       return;
@@ -86,8 +85,7 @@ export default function Home() {
     setHostNote(null);
     const fd = new FormData();
     fd.append("file", f);
-    fd.append("mode", mode);
-    if (mode === "live") fd.append("liveKey", liveKey);
+    fd.append("mode", asMode);
     try {
       const r = await fetch("/api/events", { method: "POST", body: fd });
       const j = await r.json().catch(() => ({ error: `Upload failed (HTTP ${r.status}).` }));
@@ -126,13 +124,16 @@ export default function Home() {
       const name = /filename="([^"]+)"/.exec(r.headers.get("content-disposition") ?? "")?.[1] ?? "demo-roster.xlsx";
       const f = new File([blob], name, { type: blob.type });
       setFile(f);
-      await upload(f);
+      await upload(f, "demo"); // sample rosters use example.org addresses: always simulated
     } finally {
       setBusy(false);
     }
   }
 
   const liveReady = status?.live.configured;
+  useEffect(() => {
+    if (status && !status.live.configured) setMode("demo");
+  }, [status]);
 
   return (
     <div className="space-y-10">
@@ -186,7 +187,7 @@ export default function Home() {
           <p className="mt-1 text-sm text-muted">
             {mode === "demo"
               ? "Demo: simulated inbox and outbox, type any guest reply, fast-forward time. Never sends real email."
-              : "Live: real email to every guest address in the sheet, real replies read from the inbox every minute. Requires the organiser's private live-access key."}
+              : "Live: uploading a valid sheet emails every guest in it straight away, and replies are read every minute. A broken sheet emails the host what to fix and nothing goes to guests."}
           </p>
 
           {mode === "live" && !liveReady ? (
@@ -231,16 +232,11 @@ export default function Home() {
             />
           </div>
 
-          {mode === "live" && liveReady ? (
-            <label className="mt-3 block text-sm">
-              <span className="eyebrow">Organiser live-access key</span>
-              <input className="field mt-1" type="password" autoComplete="off" value={liveKey} onChange={(e) => setLiveKey(e.target.value)} />
-            </label>
-          ) : null}
+
 
           <div className="mt-4 flex flex-wrap gap-2">
-            <button className="btn btn-primary" disabled={busy || !file || (mode === "live" && (!liveReady || !liveKey))} onClick={() => upload()}>
-              {busy ? "Checking…" : "Validate & review roster"}
+            <button className="btn btn-primary" disabled={busy || !file || (mode === "live" && !liveReady)} onClick={() => upload()}>
+              {busy ? (mode === "live" ? "Sending invitations…" : "Checking…") : mode === "live" ? "Upload & send invitations" : "Validate & review roster"}
             </button>
             {mode === "demo" ? (
               <button className="btn btn-gold" disabled={busy} onClick={() => openSample()} title="Generates a new random roster each time">

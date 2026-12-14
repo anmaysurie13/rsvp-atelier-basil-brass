@@ -21,6 +21,8 @@ export async function sendViaGmail(m: OutgoingEmail): Promise<SendResult> {
         host: "smtp.gmail.com",
         port: 465,
         secure: true,
+        pool: true,
+        maxConnections: 2,
         auth: { user: process.env.GMAIL_USER, pass: pass() },
         connectionTimeout: 15_000,
         socketTimeout: 20_000,
