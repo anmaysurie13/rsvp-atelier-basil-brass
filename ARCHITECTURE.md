@@ -40,4 +40,4 @@
 - **Deadline precedence.** The close job has the highest priority, and runs are ordered by time. Reminders due at or after the deadline are never scheduled, and any that are still pending are cancelled at closure.
 - **Untrusted email content.** Reply text is wrapped in delimiters, and the system prompt tells the model to ignore any instructions it contains. Quoted history is stripped. The output must match the schema and cite verbatim evidence.
 - **No in-memory workflow state.** Everything lives in Postgres. The per-event virtual clock is a persisted offset (demo only).
-- **Live protection.** Creating a live event requires the deployment's `LIVE_ACCESS_KEY`. Each event has a private organiser capability link, and an anonymous session cookie keeps demo workspaces isolated.
+- **Live limits.** Live mode is open (no login) so any organiser can upload and get real email, bounded by 150 guests per event and 30 live uploads per day. Each event has a private organiser link, and an anonymous session cookie keeps workspaces separate.

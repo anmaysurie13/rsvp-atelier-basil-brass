@@ -4,7 +4,7 @@ Upload a guest list, and RSVP Atelier invites every guest once, reads replies wr
 
 - **Gemini reads replies. Deterministic code makes every decision** (status, seats, emails, closure).
 - **Demo mode** (public, no login): upload any valid XLSX, use a simulated inbox and outbox, type any guest reply, and fast-forward a virtual clock. It never sends real email.
-- **Live mode**: real email through Gmail and a minute-level scheduler (cron-job.org → `/api/cron/tick`). It is gated by a private `LIVE_ACCESS_KEY`.
+- **Live mode** (the default when email is configured): uploading a valid workbook immediately emails every guest in it — no login, no key, no extra click. A broken workbook emails the host the problems and nothing goes to guests. Abuse limits: 150 guests per event and 30 live uploads per day (`MAX_LIVE_GUESTS`, `MAX_LIVE_UPLOADS_PER_DAY`).
 
 ## Stack
 Next.js 15 (App Router, TypeScript), Tailwind CSS 4, Neon PostgreSQL (`pg`), Gemini REST API, ExcelJS, Zod, Resend (HTTP API, Svix-signed inbound webhook), Vitest + PGlite (in-process Postgres for tests). Runtime dependencies: `next`, `react`, `react-dom`, `exceljs`, `zod`, `pg`.
